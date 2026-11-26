@@ -1,0 +1,61 @@
+name: Commit City
+
+# Runs twice a day, at 08:00 (day) and 20:00 (night) Madrid time.
+# GitHub cron uses UTC: 07:00/19:00 UTC = 08:00/20:00 in winter (09:00/21:00 in summer).
+# The images are force-pushed to the "output" branch (one single commit), so main's
+# history is not filled with commits.
+on:
+  schedule:
+    - cron: '0 7,19 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: commit-city
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Build the city
+        uses: mfranck340/commit-city@main
+        with:
+          username: mfranck340
+          output-dir: dist
+          themes: dark             # always dark background
+          style: minimal
+          months: 12               # 1-12 (one city block = 30 days)
+          block: 6x5
+          rows: auto               # 1 row up to 6 blocks, otherwise 2
+          seasons: true            # trees and grass follow the season of each day
+          charts: months,weekdays,recent  # right of the map: months, weekdays, recent, split (public vs private), languages (token). Empty = just the city
+          color: '#FF3670'         # main colour, buildings get more intense the taller they are
+          crane-color: '#F5A524'   # today's construction site
+          private-color: '#14B8A6' # private contributions (mixed days: public floors below, private above)
+          timezone: Europe/Madrid
+          # Important dates: "YYYY-MM-DD Label" or "YYYY-MM-DD..YYYY-MM-DD Label", one per line.
+          # They get a pin and the car stops next to them for a moment.
+          events: |
+            2026-09-15..2026-09-18 ITSC 2026 Naples
+            2026-11-18..2026-11-20 ROBOT 2026
+            # YYYY-MM-DD..YYYY-MM-DD iRoboCity Summer School
+          event-color: '#A78BFA'
+          # Day is 07:00-19:00 Madrid time, so the 08:00 run is day and the 20:00 run is night.
+          # Public + private: uses the COMMIT_CITY_TOKEN secret (a classic PAT with the read:user scope).
+          # Falls back to the default token (public only) if the secret doesn't exist.
+          token: ${{ secrets.COMMIT_CITY_TOKEN || github.token }}
+
+      - name: Publish to the output branch
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cd dist
+          git init -q -b output
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .
+          git commit -q -m "Commit City $(date -u +'%Y-%m-%d %H:%M') UTC"
+          git push -q --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" output
